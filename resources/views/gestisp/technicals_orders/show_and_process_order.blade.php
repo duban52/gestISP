@@ -166,13 +166,8 @@
                 </div>
                 <small class="text-muted">
                     Distancia en línea recta.
-                    @if($technicalOrder->esTraslado())
-                        Es solo una pista: la caja donde queda el servicio se elige abajo,
-                        al cerrar la orden.
-                    @else
-                        El puerto queda asignado cuando oficina lo registra en la ficha
-                        del contrato, no por aparecer aquí.
-                    @endif
+                    Es solo una sugerencia: la caja y el puerto donde queda el servicio
+                    se eligen abajo, al cerrar la orden.
                 </small>
             @endif
 
@@ -229,7 +224,7 @@
                  dejaba de coincidir con la realidad justo en las
                  órdenes que la cambian.
                  ============================================================ --}}
-                @if($technicalOrder->esTraslado())
+                @if($technicalOrder->asignaCajaNap())
                     @php
                         // Solo puertos libres, más el que ya ocupa este
                         // contrato: al reabrir una orden devuelta su propio
@@ -247,6 +242,17 @@
                                 ->map(fn ($p) => ['id' => $p->id, 'numero' => $p->number])
                                 ->values(),
                         ])->values();
+
+                        // Qué puerto llega elegido. Una orden devuelta
+                        // o una instalación que ya tenía puerto: el suyo.
+                        // Si no, el siguiente libre de la caja cercana
+                        // con cupo. En un traslado nuevo el puerto actual
+                        // NO sirve: es el de la casa de la que se mudó.
+                        $puertoSugerido = $napSuggestions->first(fn ($s) => $s->hasRoom())?->nextFreePort?->id;
+                        $puertoPreseleccionado = $puertoActual
+                            && (!$technicalOrder->esTraslado() || $technicalOrder->verifications->isNotEmpty())
+                            ? $puertoActual
+                            : $puertoSugerido;
                     @endphp
 
                     <script>
@@ -254,8 +260,8 @@
                         // una llamada aparte porque el tecnico puede estar
                         // en la calle con mala senal: si el listado
                         // dependiera de una peticion, no podria cerrar.
-                        window.cajasTraslado = {!! $cajasParaSelect->toJson() !!};
-                        window.napPuertoActual = {{ $puertoActual ? (int) $puertoActual : 'null' }};
+                        window.cajasNap = {!! $cajasParaSelect->toJson() !!};
+                        window.napPuertoPreseleccionado = {{ $puertoPreseleccionado ? (int) $puertoPreseleccionado : 'null' }};
                     </script>
 
                     <div class="card border-primary mb-3">
@@ -801,7 +807,7 @@
         (function () {
             const selCaja = document.getElementById('trasladoNapBox');
 
-            // Solo existe en las ordenes de traslado
+            // Solo existe en instalaciones y traslados
             if (!selCaja) {
                 return;
             }
@@ -809,7 +815,7 @@
             const selPuerto = document.getElementById('trasladoNapPort');
             const casilla = document.getElementById('napNoRegistrada');
             const bloqueMotivo = document.getElementById('bloqueNapMotivo');
-            const cajas = window.cajasTraslado || [];
+            const cajas = window.cajasNap || [];
 
             cajas.forEach(function (caja) {
                 const opcion = document.createElement('option');
@@ -840,22 +846,31 @@
                 });
             }
 
-            selCaja.addEventListener('change', function () {
-                pintarPuertos(this.value, null);
-            });
+            // Llega elegido el puerto sugerido (o el suyo, en una orden
+            // devuelta): el técnico solo confirma, o cambia si en la
+            // calle ve que es otra caja.
+            const elegido = window.napPuertoPreseleccionado;
+            const suya = elegido && cajas.find(c =>
+                c.puertos.some(p => String(p.id) === String(elegido)));
 
-            // Si el contrato ya tenia puerto, se deja preseleccionado:
-            // en una orden devuelta el tecnico solo tiene que
-            // confirmarlo, no volver a buscarlo.
-            if (window.napPuertoActual) {
-                const suya = cajas.find(c =>
-                    c.puertos.some(p => String(p.id) === String(window.napPuertoActual)));
-
-                if (suya) {
-                    selCaja.value = suya.id;
-                    pintarPuertos(suya.id, window.napPuertoActual);
-                }
+            if (suya) {
+                selCaja.value = suya.id;
+                pintarPuertos(suya.id, elegido);
             }
+
+            // Buscador en los dos selects. Select2 avisa los cambios
+            // por jQuery: un addEventListener nativo no se enteraría.
+            const opciones = {
+                theme: 'bootstrap4',
+                width: '100%',
+                language: { noResults: () => 'Ninguna coincide' },
+            };
+
+            $(selCaja).select2(opciones).on('change', function () {
+                pintarPuertos(this.value, null);
+                $(selPuerto).trigger('change.select2');
+            });
+            $(selPuerto).select2(opciones);
 
             // "La caja no esta registrada": se apagan los selects y se
             // pide el motivo. Los selects se DESHABILITAN para que el
@@ -872,6 +887,9 @@
                     selCaja.value = '';
                     selPuerto.innerHTML = '<option value="">—</option>';
                 }
+
+                $(selCaja).trigger('change.select2');
+                $(selPuerto).trigger('change.select2');
             });
         })();
     </script>

@@ -738,7 +738,7 @@ class TechnicalOrderController extends Controller
             // Obligatorio salvo que se marque que la caja no esta
             // registrada, y entonces hay que explicar por que.
             'nap_port_id' => [
-                Rule::requiredIf(fn () => $technicalOrder->esTraslado() && !$request->boolean('nap_no_registrada')),
+                Rule::requiredIf(fn () => $technicalOrder->asignaCajaNap() && !$request->boolean('nap_no_registrada')),
                 'nullable',
                 'exists:nap_ports,id',
             ],
@@ -758,12 +758,12 @@ class TechnicalOrderController extends Controller
             ],
             'nap_no_registrada' => 'nullable|boolean',
             'nap_motivo' => [
-                Rule::requiredIf(fn () => $technicalOrder->esTraslado() && $request->boolean('nap_no_registrada')),
+                Rule::requiredIf(fn () => $technicalOrder->asignaCajaNap() && $request->boolean('nap_no_registrada')),
                 'nullable', 'string', 'max:200',
             ],
         ], [
             'client_signature.required' => 'Falta la firma del cliente. Pídale que firme en pantalla antes de cerrar la orden.',
-            'nap_port_id.required' => 'Indique en qué caja NAP y en qué puerto quedó el servicio trasladado.',
+            'nap_port_id.required' => 'Indique en qué caja NAP y en qué puerto quedó conectado el servicio.',
             'nap_motivo.required' => 'Explique por qué no se pudo registrar la caja NAP.',
             'images.max' => 'Puede adjuntar como máximo 10 fotos por orden.',
             'images.*.mimes' => 'Solo se pueden adjuntar fotos (JPG, PNG, WEBP o HEIC).',
@@ -842,7 +842,7 @@ class TechnicalOrderController extends Controller
             // ---- ¿El técnico marcó que ahí está el predio? ----
             $this->ubicarElPredioSiLoPidio($request, $technicalOrder);
 
-            // ---- Traslado: el servicio cambia de caja NAP ----
+            // ---- Instalación o traslado: caja NAP donde queda ----
             $puertoLiberado = $this->reasignarPuertoNap($request, $technicalOrder);
 
             // ---- Materiales usados ----
@@ -1004,10 +1004,11 @@ class TechnicalOrderController extends Controller
             ? $napFinder->forContract($technicalOrder->contract)
             : collect();
 
-        // En un TRASLADO el tecnico no elige entre las cajas cercanas
-        // al domicilio viejo: el cliente se mudo. Se le dan todas las
-        // de la sucursal y las sugerencias quedan solo como pista.
-        $napBoxes = $technicalOrder->esTraslado()
+        // Instalación o traslado: el técnico elige la caja entre TODAS
+        // las de la sucursal. Las cercanas son solo la sugerencia (la
+        // primera con cupo llega preseleccionada): la distancia es en
+        // línea recta y en la calle puede no ser la buena.
+        $napBoxes = $technicalOrder->asignaCajaNap()
             ? NapBox::deSucursal()->with(['ports.contract', 'zone'])->orderBy('code')->get()
             : collect();
 
@@ -1052,7 +1053,7 @@ class TechnicalOrderController extends Controller
      */
     private function reasignarPuertoNap(Request $request, TechnicalOrder $technicalOrder): ?array
     {
-        if (!$technicalOrder->esTraslado()) {
+        if (!$technicalOrder->asignaCajaNap()) {
             return null;
         }
 
@@ -1071,7 +1072,7 @@ class TechnicalOrderController extends Controller
             app(AuditLogger::class)->action(
                 'naps.port_pending',
                 sprintf(
-                    'Cerro el traslado del contrato %s SIN registrar la caja NAP: %s',
+                    'Cerro la orden del contrato %s SIN registrar la caja NAP: %s',
                     $contrato->numero_visible,
                     $request->input('nap_motivo'),
                 ),

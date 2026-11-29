@@ -363,6 +363,42 @@ class RelocationNapTest extends TestCase
             ->assertSee('napNoRegistrada', false);
     }
 
+    // ==================== Instalación ====================
+
+    public function test_la_instalacion_tampoco_se_cierra_sin_decir_donde_quedo(): void
+    {
+        $orden = $this->orden($this->contrato(), 'Instalación de servicio');
+
+        $this->post(route('technicals_orders.process', $orden->id), $this->datosReporte())
+            ->assertSessionHasErrors('nap_port_id');
+    }
+
+    public function test_la_instalacion_ocupa_el_puerto_elegido(): void
+    {
+        $contrato = $this->contrato();
+        $puerto = $this->caja()->ports()->orderBy('number')->first();
+
+        $this->post(
+            route('technicals_orders.process', $this->orden($contrato, 'Instalación de servicio')->id),
+            $this->datosReporte(['nap_port_id' => $puerto->id]),
+        );
+
+        $this->assertSame($puerto->id, $contrato->fresh()->nap_port_id);
+    }
+
+    public function test_la_instalacion_llega_con_la_caja_cercana_preseleccionada(): void
+    {
+        $caja = $this->caja();
+        $contrato = $this->contrato();
+        $contrato->update(['latitude' => 6.2443, 'longitude' => -75.5813]);
+        $primero = $caja->ports()->orderBy('number')->first();
+
+        $this->get(route('technicals_orders.show', $this->orden($contrato, 'Instalación de servicio')->id))
+            ->assertOk()
+            ->assertSee('Caja NAP donde queda el servicio')
+            ->assertSee('window.napPuertoPreseleccionado = ' . $primero->id, false);
+    }
+
     public function test_las_demas_ordenes_no_muestran_el_bloque(): void
     {
         $this->caja();

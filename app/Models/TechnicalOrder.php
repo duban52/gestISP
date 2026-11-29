@@ -201,6 +201,18 @@ class TechnicalOrder extends Model
     }
 
     /**
+     * ¿El técnico registra al cerrar en qué caja NAP y puerto quedó?
+     *
+     * En las dos órdenes que tienden acometida: la instalación (el
+     * cliente se conecta por primera vez) y el traslado (se muda de
+     * caja). Quien sabe dónde quedó es quien estuvo allí.
+     */
+    public function asignaCajaNap(): bool
+    {
+        return $this->esInstalacion() || $this->esTraslado();
+    }
+
+    /**
      * ¿Se le puede ofrecer al técnico ubicar el predio con esta orden?
      *
      * Solo en una INSTALACIÓN o un TRASLADO, y solo si el contrato
