@@ -1454,6 +1454,24 @@
 @section('css')
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/dataTables.bootstrap4.min.css">
     @include('gestisp.partials.leaflet-styles')
+    <style>
+        /* El selector de caja NAP con buscador (Select2) con la misma
+           altura, borde y esquinas que los demás campos del modal. */
+        #editTechnicalData .select2-container--default .select2-selection--single {
+            height: calc(2.25rem + 2px);
+            border: 1px solid #ced4da;
+            border-radius: .25rem;
+        }
+        #editTechnicalData .select2-container--default .select2-selection--single .select2-selection__rendered {
+            line-height: 2.25rem;
+            padding-left: .75rem;
+            color: #495057;
+        }
+        #editTechnicalData .select2-container--default .select2-selection--single .select2-selection__arrow {
+            height: 2.25rem;
+        }
+        #editTechnicalData .select2-search__field { border-radius: .25rem; }
+    </style>
 @endsection
 
 @section('js')
@@ -1571,7 +1589,16 @@
                 }
             }
 
-            selCaja.addEventListener('change', llenarPuertos);
+            // Buscador dentro del desplegable: con muchas cajas, bajar la
+            // lista entera no es práctico. `dropdownParent` es obligatorio
+            // dentro de un modal: sin él el buscador no recibe el foco.
+            // Se escucha con jQuery porque Select2 avisa el cambio con un
+            // evento de jQuery, que un addEventListener nativo no oye.
+            $(selCaja).select2({
+                width: '100%',
+                dropdownParent: $('#editTechnicalData'),
+                language: { noResults: () => 'Ninguna caja coincide' },
+            }).on('change', llenarPuertos);
             llenarPuertos();
         })();
 
