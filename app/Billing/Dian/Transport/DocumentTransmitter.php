@@ -86,6 +86,12 @@ class DocumentTransmitter
             return null;
         }
 
+        // En habilitación no se manda suelto: se queda FIRMADO para que
+        // lo recoja `dian:set-de-pruebas`. Ver DianConfiguration::enHabilitacion.
+        if ($documento->company?->dianConfiguration?->enHabilitacion()) {
+            return null;
+        }
+
         $intento = $documento->attempts + 1;
         $empezo = microtime(true);
 

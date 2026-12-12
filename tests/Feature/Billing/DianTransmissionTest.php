@@ -84,6 +84,43 @@ class DianTransmissionTest extends TestCase
         $this->assertSame(0, $this->transporte->veces());
     }
 
+    public function test_en_habilitacion_no_se_manda_suelto(): void
+    {
+        // La DIAN lo rechazaría con FAJ44a y el documento se perdería
+        // para el set de pruebas. Se queda firmado para el set.
+        $documento = $this->documento();
+        \App\Models\DianConfiguration::create([
+            'company_id' => $documento->company_id,
+            'test_set_id' => 'set-de-prueba',
+        ]);
+
+        $this->assertNull($this->transmisor()->transmitir($documento->fresh()));
+        $this->assertSame(0, $this->transporte->veces());
+        $this->assertSame(ElectronicDocument::FIRMADO, $documento->fresh()->status);
+    }
+
+    public function test_si_la_dian_ya_le_acepto_algo_se_sigue_mandando(): void
+    {
+        // La empresa que la DIAN ya habilitó pero aquí no se marcó: misma
+        // configuración que una que empieza, y emite suelto sin problema.
+        // No se le puede cortar el envío.
+        $this->transporte->responder(TransmissionResult::aceptado('track-1'));
+
+        $aceptado = $this->documento(['status' => ElectronicDocument::ACEPTADO]);
+        \App\Models\DianConfiguration::create([
+            'company_id' => $aceptado->company_id,
+            'test_set_id' => 'set-de-prueba',
+        ]);
+
+        $nuevo = $this->documento([
+            'company_id' => $aceptado->company_id,
+            'cufe' => str_repeat('b', 96),
+        ]);
+
+        $this->assertNotNull($this->transmisor()->transmitir($nuevo->fresh()));
+        $this->assertSame(1, $this->transporte->veces());
+    }
+
     // ==================== Los estados ====================
 
     public function test_aceptado_cierra_el_documento(): void

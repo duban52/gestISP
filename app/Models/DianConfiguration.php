@@ -69,6 +69,31 @@ class DianConfiguration extends Model
             && $this->enabled_at !== null;
     }
 
+    /**
+     * ¿La empresa está haciendo el set de pruebas?
+     *
+     * Mientras tanto la DIAN solo le acepta documentos por el set
+     * (`SendTestSetAsync` con el TestSetId). Uno suelto por
+     * `SendBillSync` vuelve rechazado con FAJ44a («NIT no autorizado a
+     * facturar electrónicamente») y queda cerrado para siempre: el
+     * documento que hacía falta para el set se pierde.
+     *
+     * NO BASTA CON MIRAR LA CONFIGURACIÓN: hay empresas que la DIAN ya
+     * habilitó sin que aquí se marcara `enabled_at`, con la misma
+     * configuración que una que empieza, y que emiten sueltas sin
+     * problema. Lo que las distingue es que la DIAN YA les aceptó algo.
+     */
+    public function enHabilitacion(): bool
+    {
+        return $this->environment_code === self::PRUEBAS
+            && filled($this->test_set_id)
+            && $this->enabled_at === null
+            && !ElectronicDocument::withoutGlobalScopes()
+                ->where('company_id', $this->company_id)
+                ->where('status', ElectronicDocument::ACEPTADO)
+                ->exists();
+    }
+
     public function ambienteLegible(): string
     {
         return $this->environment_code === self::PRODUCCION ? 'Producción' : 'Pruebas';
