@@ -82,21 +82,19 @@ class DianConfiguration extends Model
      * habilitó sin que aquí se marcara `enabled_at`, con la misma
      * configuración que una que empieza, y que emiten sueltas sin
      * problema. Lo que las distingue es que la DIAN YA les aceptó algo.
+     * Lo aceptado por el set también cuenta: aprobado el set, la DIAN ya
+     * le recibe facturas sueltas en pruebas (`dian:estado-set` marca
+     * esos documentos como aceptados).
      *
-     * Salvo que ese algo llegara por el set (`test_set_sent_at`): la que
-     * hace el set sigue en él hasta `dian:habilitar`, aunque el set ya
-     * le haya aceptado documentos.
+     * ponytail: un set que exija varios documentos se da por superado al
+     * primero aceptado; mirar el estado real del set si llega a pasar.
      */
     public function enHabilitacion(): bool
     {
-        if ($this->environment_code !== self::PRUEBAS
-            || blank($this->test_set_id)
-            || $this->enabled_at !== null) {
-            return false;
-        }
-
-        return $this->test_set_sent_at !== null
-            || !ElectronicDocument::withoutGlobalScopes()
+        return $this->environment_code === self::PRUEBAS
+            && filled($this->test_set_id)
+            && $this->enabled_at === null
+            && !ElectronicDocument::withoutGlobalScopes()
                 ->where('company_id', $this->company_id)
                 ->where('status', ElectronicDocument::ACEPTADO)
                 ->exists();
