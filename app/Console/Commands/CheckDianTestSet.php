@@ -92,12 +92,43 @@ class CheckDianTestSet extends Command
         $donde = $this->guardarLaRespuesta($empresa, $zipKey, (string) $respuesta->respuesta);
         $estado = SoapDianTransport::interpretarEstadoDelSet((string) $respuesta->respuesta);
 
+        $this->anotarVeredictos($empresa, $estado['documentos']);
         $this->mostrar($estado, $empresa);
 
         $this->newLine();
         $this->line('Respuesta completa: <options=bold>' . $donde . '</>');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Cierra cada documento del lote con el veredicto de la DIAN.
+     *
+     * Si se quedaran firmados, el siguiente `dian:set-de-pruebas` los
+     * volvería a mandar con el mismo CUFE, y la pantalla de documentos
+     * los mostraría «esperando envío» cuando la DIAN ya los autorizó.
+     *
+     * @param  array<int, array<string, mixed>>  $documentos
+     */
+    private function anotarVeredictos(Company $empresa, array $documentos): void
+    {
+        foreach ($documentos as $veredicto) {
+            $cufe = preg_replace('/\.xml$/i', '', (string) ($veredicto['archivo'] ?? ''));
+
+            if ($cufe === '') {
+                continue;
+            }
+
+            $valido = strtolower((string) ($veredicto['valido'] ?? '')) === 'true';
+
+            \App\Models\ElectronicDocument::withoutGlobalScopes()
+                ->where('company_id', $empresa->id)
+                ->where('cufe', $cufe)
+                ->where('status', \App\Models\ElectronicDocument::FIRMADO)
+                ->update($valido
+                    ? ['status' => \App\Models\ElectronicDocument::ACEPTADO, 'accepted_at' => now(), 'last_error' => null]
+                    : ['status' => \App\Models\ElectronicDocument::RECHAZADO, 'last_error' => $veredicto['descripcion'] ?? 'Rechazado en el set de pruebas']);
+        }
     }
 
     /**
@@ -139,8 +170,12 @@ class CheckDianTestSet extends Command
         $this->newLine();
 
         if ($estado['aprobado']) {
-            $this->info('El set está APROBADO.');
-            $this->line('Encienda producción con: <options=bold>php artisan dian:habilitar --empresa='
+            // Es el veredicto de ESTE envío, no el de la habilitación: si
+            // la empresa quedó habilitada lo dice el portal de la DIAN,
+            // según los documentos que exija su set.
+            $this->info('La DIAN aceptó los documentos de este envío.');
+            $this->line('Si la habilitación quedó aprobada lo dice el portal de la DIAN. Cuando lo diga,');
+            $this->line('encienda producción con: <options=bold>php artisan dian:habilitar --empresa='
                 . $empresa->id . '</>');
 
             return;

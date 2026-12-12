@@ -601,7 +601,7 @@ class DianReadinessTest extends TestCase
             ->update(['test_set_zip_key' => 'zip-key-123']);
 
         $this->artisan('dian:estado-set', ['--empresa' => $this->empresa->id])
-            ->expectsOutputToContain('APROBADO')
+            ->expectsOutputToContain('aceptó los documentos de este envío')
             ->assertExitCode(0);
 
         $this->assertSame(['zip-key-123'], $transporte->setsConsultados);

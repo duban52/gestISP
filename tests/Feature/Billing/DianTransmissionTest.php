@@ -121,6 +121,26 @@ class DianTransmissionTest extends TestCase
         $this->assertSame(1, $this->transporte->veces());
     }
 
+    public function test_lo_aceptado_por_el_set_no_la_saca_de_la_habilitacion(): void
+    {
+        // Lo aceptado en el set no habilita: hasta dian:habilitar se
+        // sigue mandando por el set, no suelto.
+        $aceptado = $this->documento(['status' => ElectronicDocument::ACEPTADO]);
+        \App\Models\DianConfiguration::create([
+            'company_id' => $aceptado->company_id,
+            'test_set_id' => 'set-de-prueba',
+            'test_set_sent_at' => now(),
+        ]);
+
+        $nuevo = $this->documento([
+            'company_id' => $aceptado->company_id,
+            'cufe' => str_repeat('c', 96),
+        ]);
+
+        $this->assertNull($this->transmisor()->transmitir($nuevo->fresh()));
+        $this->assertSame(0, $this->transporte->veces());
+    }
+
     // ==================== Los estados ====================
 
     public function test_aceptado_cierra_el_documento(): void
