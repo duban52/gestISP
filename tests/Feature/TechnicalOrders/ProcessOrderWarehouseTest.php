@@ -169,6 +169,9 @@ class ProcessOrderWarehouseTest extends TestCase
             'client_observation' => 'Cliente conforme',
             'solution' => 'Servicio instalado',
             'client_signature' => self::FIRMA_DEMO,
+            // Una instalación pide la caja NAP; aquí no se prueba eso.
+            'nap_no_registrada' => '1',
+            'nap_motivo' => 'Sin cajas en la prueba',
         ], $extra);
     }
 

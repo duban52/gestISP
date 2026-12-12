@@ -174,6 +174,20 @@ class RelocationNapTest extends TestCase
         ]);
     }
 
+    private function materialEnAlmacen(): \App\Models\Material
+    {
+        $material = \App\Models\Material::create(['name' => 'Conector SC', 'is_equipment' => false]);
+
+        \App\Models\Inventory::create([
+            'warehouse_id' => Warehouse::firstOrFail()->id,
+            'material_id' => $material->id,
+            'quantity' => 10,
+            'unit_of_measurement' => 'Unidades',
+        ]);
+
+        return $material;
+    }
+
     private function datosReporte(array $extra = []): array
     {
         return array_merge([
@@ -380,8 +394,13 @@ class RelocationNapTest extends TestCase
 
         $this->post(
             route('technicals_orders.process', $this->orden($contrato, 'Instalación de servicio')->id),
-            $this->datosReporte(['nap_port_id' => $puerto->id]),
-        );
+            $this->datosReporte([
+                'nap_port_id' => $puerto->id,
+                // La instalación exige material reportado.
+                'material_id' => [$this->materialEnAlmacen()->id],
+                'quantity' => [1],
+            ]),
+        )->assertSessionHasNoErrors();
 
         $this->assertSame($puerto->id, $contrato->fresh()->nap_port_id);
     }
